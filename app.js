@@ -84,7 +84,7 @@ function normalize(raw){
   const out={groups:[],choices:[],records:[],icons:[]};
   if(Array.isArray(raw.groups)) raw.groups.forEach(g=>{
     if(!g)return;
-    const group={id:String(g.id||uid()),name:String(g.name||"無題のグループ"),memo:g.memo||"",icon:g.icon||null,createdAt:g.createdAt||g.created_at||0};
+    const group={id:String(g.id||uid()),name:String(g.name||"無題のグループ"),memo:g.memo||"",icon:g.icon||g.iconId||null,iconId:g.iconId||g.icon||null,iconImage:g.iconImage||"",createdAt:g.createdAt||g.created_at||0};
     if(!out.groups.some(x=>x.id===group.id))out.groups.push(group);
     if(Array.isArray(g.choices))g.choices.forEach(c=>{if(c)out.choices.push({id:String(c.id||uid()),name:String(c.name||""),image:c.image||null})});
   });
@@ -183,7 +183,7 @@ function showIconFilter(kind){
   const icons=data.icons.filter(i=>i.image);
   if(!icons.length){alert("登録されたアイコンがありません。");return}
   const current=kind==="home"?homeFilterIcon:historyFilterIcon;
-  openChoiceModal("絞り込み", icons.map(i=>({id:i.id,label:"",image:i.image,selected:i.image===current})), item=>{
+  openChoiceModal("絞り込み", icons.map(i=>({id:i.id,label:"",image:i.image,selected:String(i.id)===String(current)})), item=>{
     if(kind==="home") homeFilterIcon=String(item.id); else historyFilterIcon=String(item.id);
     render();
   }, {
@@ -220,14 +220,14 @@ function openChoiceModal(titleText,items,onPick,options={}){
 }
 function renderHome(){
   let groups=data.groups;
-  if(homeFilterIcon) groups=groups.filter(g=>String(g.icon||g.iconId||"")===String(homeFilterIcon));
+  if(homeFilterIcon) groups=groups.filter(g=>String(g.icon||g.iconId||"")===String(homeFilterIcon)||groupIconImage(g)===String(homeFilterIcon));
   groups=sortGroups(groups,homeSort);
   main.innerHTML=`<button class="primary" id="newGroup">＋ 新しいグループを作る</button>
   <div class="homeControlRow"><button class="secondary controlBtn" id="homeFilter">絞り込み</button><button class="secondary controlBtn" id="homeSort">並び替え</button></div>
   ${homeFilterIcon?`<div class="activeFilter">アイコンで絞り込み中</div>`:""}
   <div class="sectionTitle">グループ一覧</div>
   ${groups.length?groups.map(g=>`<div class="groupItem">
-    <button class="groupCard" data-g="${g.id}">${g.icon?`<img class="groupIcon groupImage" src="${esc(groupIconImage(g))}" alt="">`:`<div class="groupIcon">📝</div>`}<div><b>${esc(g.name)}</b></div></button>
+    <button class="groupCard" data-g="${g.id}">${groupIconImage(g)?`<img class="groupIcon groupImage" src="${esc(groupIconImage(g))}" alt="">`:`<div class="groupIcon">📝</div>`}<div><b>${esc(g.name)}</b></div></button>
     <div class="groupActions"><button class="editGroupBtn" data-edit-group="${g.id}">編集</button><button class="deleteGroupBtn" data-delete-group="${g.id}">削除</button></div>
   </div>`).join(""):`<div class="empty">${homeFilterIcon?"このアイコンのグループはありません。":"まだグループがありません。<br>「新しいグループを作る」から始めてください。"}</div>`}`;
   document.getElementById("newGroup").onclick=()=>{screen="createGroup";render()};
@@ -376,9 +376,9 @@ function renderSelect(){
 function renderHistory(){
   if(!recordGroupId){
     let groupsWithRecords=data.groups.filter(g=>data.records.some(r=>r.groupId===g.id));
-    if(historyFilterIcon) groupsWithRecords=groupsWithRecords.filter(g=>String(g.icon||g.iconId||"")===String(historyFilterIcon));
+    if(historyFilterIcon) groupsWithRecords=groupsWithRecords.filter(g=>String(g.icon||g.iconId||"")===String(historyFilterIcon)||groupIconImage(g)===String(historyFilterIcon));
     groupsWithRecords=sortGroups(groupsWithRecords,historySort);
-    main.innerHTML=`<div class="historyControlRow"><button class="secondary controlBtn" id="historyFilter">絞り込み</button><button class="secondary controlBtn" id="historySort">並び替え</button></div>${historyFilterIcon?`<div class="activeFilter">アイコンで絞り込み中</div>`:""}${groupsWithRecords.length?groupsWithRecords.map(g=>`<button class="historyGroup" data-record-group="${g.id}">${g.icon?`<img class="groupIcon groupImage" src="${esc(groupIconImage(g))}" alt="">`:`<div class="groupIcon">📝</div>`}<div><b>${esc(g.name)}</b><div class="muted">${data.records.filter(r=>r.groupId===g.id).length}件</div></div></button>`).join(""):`<div class="empty">${historyFilterIcon?"このアイコンの記録はありません。":"まだ記録がありません。"}</div>`}`;
+    main.innerHTML=`<div class="historyControlRow"><button class="secondary controlBtn" id="historyFilter">絞り込み</button><button class="secondary controlBtn" id="historySort">並び替え</button></div>${historyFilterIcon?`<div class="activeFilter">アイコンで絞り込み中</div>`:""}${groupsWithRecords.length?groupsWithRecords.map(g=>`<button class="historyGroup" data-record-group="${g.id}">${groupIconImage(g)?`<img class="groupIcon groupImage" src="${esc(groupIconImage(g))}" alt="">`:`<div class="groupIcon">📝</div>`}<div><b>${esc(g.name)}</b><div class="muted">${data.records.filter(r=>r.groupId===g.id).length}件</div></div></button>`).join(""):`<div class="empty">${historyFilterIcon?"このアイコンの記録はありません。":"まだ記録がありません。"}</div>`}`;
     document.getElementById("historyFilter").onclick=()=>{if(historyFilterIcon){historyFilterIcon=null;render()}else{showIconFilter("history")}};
     document.getElementById("historySort").onclick=()=>showSort("history");
     main.querySelectorAll("[data-record-group]").forEach(b=>b.onclick=()=>{recordGroupId=b.dataset.recordGroup;render()});
