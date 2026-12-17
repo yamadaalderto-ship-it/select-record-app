@@ -2,6 +2,25 @@ const KEY="select_record_shared_v5";
 const LEGACY_KEYS=["select_record_shared_v4","select_record_shared_v3","select_record_web_v2","select_record_web_v1"];
 let data={groups:[],choices:[],records:[]};
 
+// Built-in artwork is hosted remotely and may be blocked by the browser/network.
+// Replace failed image requests with a local, readable monogram badge instead
+// of the browser's broken-image/question-mark glyph.
+function makeLocalIconFallback(label){
+  const clean=String(label||"アイコン").replace(/\s+/g,"").slice(0,2) || "◎";
+  const safe=clean.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" rx="60" fill="#3979ce"/><circle cx="60" cy="60" r="48" fill="none" stroke="#ffffff" stroke-opacity=".45" stroke-width="3"/><text x="60" y="69" text-anchor="middle" font-size="34" font-family="sans-serif" font-weight="700" fill="#ffffff">${safe}</text></svg>`;
+  return "data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg);
+}
+document.addEventListener("error",event=>{
+  const img=event.target;
+  if(!(img instanceof HTMLImageElement) || img.dataset.localFallback==="1")return;
+  img.dataset.localFallback="1";
+  const owner=img.closest(".groupCard,.historyGroup,.pickerItem,.cell,.modalChoice") || img.parentElement;
+  const label=img.alt || owner?.querySelector("b,span")?.textContent || owner?.textContent || "アイコン";
+  img.alt=String(label).trim().slice(0,24);
+  img.src=makeLocalIconFallback(label);
+},true);
+
 const BUILTIN_ICONS=[
   ["amiibo","S3 Brand amiibo.png"],["アイロニック","S3 Brand Zink.png"],["アタリメイド","S3 Brand Cuttlegear.png"],
   ["アナアキ","S3 Brand Annaki.png"],["アロメ","S3 Brand Tentatek.png"],["エゾッコ","S3 Brand Zekko.png"],
