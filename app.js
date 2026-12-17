@@ -29,7 +29,7 @@ const BUILTIN_ICONS=[
   ["ジモン","S3 Brand Splash Mob.png"],["タタキケンサキ","S3 Brand Toni Kensa.png"],["バトロイカ","S3 Brand SquidForce.png"],
   ["バラズシ","S3 Brand Barazushi.png"],["フォーリマ","S3 Brand Forge.png"],["ホタックス","S3 Brand Skalop.png"],
   ["ホッコリー","S3 Brand Firefin.png"],["ヤコ","S3 Brand Takoroka.png"],["ロッケンベルグ","S3 Brand Rockenberg.png"]
-].map(([name,file])=>({id:"builtin_icon_"+name,name,image:"https://splatoonwiki.org/wiki/Special:Redirect/file/"+encodeURIComponent(file).replace(/%20/g,"_")}));
+ ].map(([name,file])=>({id:"builtin_icon_"+name,name,image:makeLocalIconFallback(name)}));
 
 const BUILTIN_CHOICES=[
   ["インク効率アップ(メイン)","S3 Ability Ink Saver (Main).png"],["インク効率アップ(サブ)","S3 Ability Ink Saver (Sub).png"],
@@ -45,7 +45,7 @@ const BUILTIN_CHOICES=[
   ["復活ペナルティアップ","S3 Ability Respawn Punisher.png"],["追加ギアパワー倍化","S3 Ability Ability Doubler.png"],
   ["ステルスジャンプ","S3 Ability Stealth Jump.png"],["対物攻撃力アップ","S3 Ability Object Shredder.png"],
   ["スタートダッシュ","S3 Ability Opening Gambit.png"],["受け身術","S3 Ability Drop Roller.png"]
-].map(([name,file])=>({id:"builtin_choice_"+name,name,image:"https://splatoonwiki.org/wiki/Special:Redirect/file/"+encodeURIComponent(file).replace(/%20/g,"_")}));
+ ].map(([name,file])=>({id:"builtin_choice_"+name,name,image:makeLocalIconFallback(name)}));
 
 function applyBuiltins(){
   const oldIcons=Array.isArray(data.icons)?data.icons:[];
@@ -59,6 +59,9 @@ function applyBuiltins(){
   // Normalize old groups that stored an image URL instead of an icon ID.
   data.groups.forEach(g=>{
     const raw=g.icon||g.iconId||null;
+    if(typeof g.iconImage==="string" && g.iconImage.startsWith("data:image/")){
+      g.icon="custom_group_"+String(g.id);g.iconId=g.icon;return;
+    }
     if(!raw){g.icon=null;g.iconId=null;return;}
     const byId=data.icons.find(i=>String(i.id)===String(raw));
     const byImage=data.icons.find(i=>i.image===raw);
@@ -77,7 +80,10 @@ function applyBuiltins(){
     }
   });
 
-  data.choices=BUILTIN_CHOICES.map(c=>({...c}));
+  data.choices=BUILTIN_CHOICES.map(c=>{
+    const old=oldChoiceByName.get(c.name);
+    return {...c,image:(old?.image && String(old.image).startsWith("data:image/") ? old.image : c.image)};
+  });
   data.records.forEach(r=>{
     const c=oldChoiceByName.get(r.choiceName);
     if(c){
@@ -94,7 +100,7 @@ function applyBuiltins(){
 function groupIconImage(g){
   const key=g?.icon||g?.iconId||null;
   const icon=(data.icons||[]).find(i=>String(i.id)===String(key)||i.image===key);
-  return icon?.image || g?.iconImage || (typeof key==="string"&&key.startsWith("data:")?key:"");
+  return (typeof g?.iconImage==="string"&&g.iconImage.startsWith("data:image/")?g.iconImage:null) || icon?.image || g?.iconImage || (typeof key==="string"&&key.startsWith("data:")?key:"");
 }
 
 function uid(){return (crypto&&crypto.randomUUID)?crypto.randomUUID():"id_"+Date.now()+"_"+Math.random().toString(36).slice(2)}
@@ -153,6 +159,7 @@ applyBuiltins();
 
 let screen="home",currentGroupId=null,selectedId=null,recordGroupId=null,editingRecordId=null;
 let homeFilterIcon=null,historyFilterIcon=null,homeSort="created",historySort="created";
+let iconSettingsKind=null;
 const main=document.getElementById("main"),title=document.getElementById("title"),back=document.getElementById("backBtn");
 function save(){localStorage.setItem(KEY,JSON.stringify(data))}
 function group(){return data.groups.find(g=>g.id===currentGroupId)}
@@ -160,7 +167,7 @@ function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&l
 function fileToData(file){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(file)})}
 function render(){
   main.style.paddingBottom="88px";
-  title.textContent=screen==="home"?"ホーム":screen==="history"?"記録":screen==="createGroup"?"グループを作る":screen==="manage"?"選択肢を管理":screen==="icons"?"アイコンを管理":screen==="pickIcon"?"アイコンを選択":screen==="editRecord"?"記録を編集":group()?.name||"選択";
+  title.textContent=screen==="home"?"ホーム":screen==="history"?"記録":screen==="createGroup"?"グループを作る":screen==="manage"?"選択肢を管理":screen==="icons"?"アイコンを管理":screen==="pickIcon"?"アイコンを選択":screen==="iconSettings"?"アイコン設定":screen==="editRecord"?"記録を編集":group()?.name||"選択";
   back.classList.toggle("hidden",["home","history"].includes(screen));
   if(screen==="home")renderHome();
   else if(screen==="history")renderHistory();
@@ -168,6 +175,7 @@ function render(){
   else if(screen==="manage")renderManage();
   else if(screen==="icons")renderIcons();
   else if(screen==="pickIcon")renderPickIcon();
+  else if(screen==="iconSettings")renderIconSettings();
   else if(screen==="editRecord")renderEditRecord();
   else if(screen==="select")renderSelect();
 }
@@ -242,6 +250,7 @@ function renderHome(){
   if(homeFilterIcon) groups=groups.filter(g=>String(g.icon||g.iconId||"")===String(homeFilterIcon)||groupIconImage(g)===String(homeFilterIcon));
   groups=sortGroups(groups,homeSort);
   main.innerHTML=`<button class="primary" id="newGroup">＋ 新しいグループを作る</button>
+  <button class="secondary iconSettingsEntry" id="openIconSettings">アイコン設定</button>
   <div class="homeControlRow"><button class="secondary controlBtn" id="homeFilter">絞り込み</button><button class="secondary controlBtn" id="homeSort">並び替え</button></div>
   ${homeFilterIcon?`<div class="activeFilter">アイコンで絞り込み中</div>`:""}
   <div class="sectionTitle">グループ一覧</div>
@@ -250,6 +259,7 @@ function renderHome(){
     <div class="groupActions"><button class="editGroupBtn" data-edit-group="${g.id}">編集</button><button class="deleteGroupBtn" data-delete-group="${g.id}">削除</button></div>
   </div>`).join(""):`<div class="empty">${homeFilterIcon?"このアイコンのグループはありません。":"まだグループがありません。<br>「新しいグループを作る」から始めてください。"}</div>`}`;
   document.getElementById("newGroup").onclick=()=>{screen="createGroup";render()};
+  document.getElementById("openIconSettings").onclick=()=>{iconSettingsKind=null;screen="iconSettings";render()};
   document.getElementById("homeFilter").onclick=()=>{if(homeFilterIcon){homeFilterIcon=null;render()}else{showIconFilter("home")}};
   document.getElementById("homeSort").onclick=()=>showSort("home");
   main.querySelectorAll("[data-edit-group]").forEach(b=>b.onclick=()=>editGroupIcon(b.dataset.editGroup));
@@ -329,6 +339,65 @@ function renderCreateGroup(step=1){
       render();
     };
   }
+}
+
+function renderIconSettings(){
+  if(!iconSettingsKind){
+    main.innerHTML=`<section class="panel"><div class="sectionTitle">どちらのアイコンを設定しますか？</div>
+      <button class="primary" id="setGroupIcons">グループのアイコン</button>
+      <button class="primary" id="setChoiceIcons">選択肢のアイコン</button>
+      <div class="note">写真ライブラリから画像を選び、それぞれのアイコンに設定できます。</div></section>`;
+    main.querySelector("#setGroupIcons").onclick=()=>{iconSettingsKind="group";render()};
+    main.querySelector("#setChoiceIcons").onclick=()=>{iconSettingsKind="choice";render()};
+    return;
+  }
+  const isGroup=iconSettingsKind==="group";
+  const items=isGroup?data.groups:data.choices;
+  const titleText=isGroup?"画像を設定するグループを選択":"画像を設定する選択肢を選択";
+  main.innerHTML=`<section class="panel"><div class="sectionTitle">${titleText}</div>
+    ${items.length?`<div class="iconSettingList">${items.map(item=>{
+      const image=isGroup?groupIconImage(item):item.image;
+      return `<div class="iconSettingRow">${image?`<img class="iconSettingPreview" src="${esc(image)}" alt="">`:`<div class="iconSettingPreview iconSettingEmpty">画像なし</div>`}<div class="iconSettingName">${esc(item.name)}</div><button class="smallBtn" data-set-photo="${esc(item.id)}">写真を選ぶ</button></div>`;
+    }).join("")}</div>`:`<div class="empty">${isGroup?"グループ":"選択肢"}がありません。</div>`}
+    <input id="iconPhotoInput" type="file" accept="image/*" hidden>
+    <button class="secondary" id="backIconKind">戻る</button></section>`;
+  let targetId=null;
+  const input=main.querySelector("#iconPhotoInput");
+  main.querySelectorAll("[data-set-photo]").forEach(button=>button.onclick=()=>{targetId=button.dataset.setPhoto;input.value="";input.click()});
+  input.onchange=async()=>{
+    const file=input.files?.[0];if(!file||!targetId)return;
+    try{
+      const image=await imageFileToCompactData(file);
+      if(isGroup){
+        const g=data.groups.find(x=>x.id===targetId);if(!g)return;
+        g.icon="custom_group_"+g.id;g.iconId=g.icon;g.iconImage=image;
+      }else{
+        const c=data.choices.find(x=>x.id===targetId);if(!c)return;
+        c.image=image;
+      }
+      save();render();
+    }catch(e){alert("画像を読み込めませんでした。別の画像を選んでください。");}
+  };
+  main.querySelector("#backIconKind").onclick=()=>{iconSettingsKind=null;render()};
+}
+function imageFileToCompactData(file){
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onerror=reject;
+    reader.onload=()=>{
+      const img=new Image();img.onerror=reject;
+      img.onload=()=>{
+        const max=512,scale=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));
+        const canvas=document.createElement("canvas");
+        canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));
+        canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+        const ctx=canvas.getContext("2d");ctx.drawImage(img,0,0,canvas.width,canvas.height);
+        resolve(canvas.toDataURL("image/jpeg",0.82));
+      };
+      img.src=reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
 }
 
 function renderIcons(){
@@ -447,7 +516,7 @@ function renderEditRecord(){
   };
 }
 
-back.onclick=()=>{if(screen==="pickIcon"){if(editingGroupIconId){editingGroupIconId=null;screen="home";render()}else{screen="home";render()}return}if(screen==="select"||screen==="manage"||screen==="createGroup"||screen==="icons"){screen="home";render()}};
+back.onclick=()=>{if(screen==="iconSettings"){iconSettingsKind=null;screen="home";render();return}if(screen==="pickIcon"){if(editingGroupIconId){editingGroupIconId=null;screen="home";render()}else{screen="home";render()}return}if(screen==="select"||screen==="manage"||screen==="createGroup"||screen==="icons"){screen="home";render()}};
 document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{screen=b.dataset.tab;if(screen==="history")recordGroupId=null;render();document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===b))});
 render();
 
